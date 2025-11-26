@@ -167,137 +167,154 @@
 
 <script>
     // =========================================================
-    // 1. CONFIGURAÇÃO DO SUPABASE (COLE SUAS CHAVES AQUI)
+    // 1. CONFIGURAÇÃO (COLE SUAS CHAVES AQUI)
     // =========================================================
     const SUPABASE_URL = 'https://ltegwnirwryvyttmargq.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx0ZWd3bmlyd3J5dnl0dG1hcmdxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQxNDQyMTIsImV4cCI6MjA3OTcyMDIxMn0.tAGpePvNvN8r3MSMVxYrvv1TUe-vVdcJa3qEsOiPgWs';
-    
-    // Inicializa o cliente Supabase
-    const supabase = showClientError() || supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    function showClientError() {
-        if(SUPABASE_URL.includes('SUA_URL')) {
-            alert("ATENÇÃO: Você precisa editar o arquivo HTML e colar as chaves do Supabase nas linhas 188 e 189!");
-            return true;
+    // =========================================================
+    // 2. INICIALIZAÇÃO CORRIGIDA
+    // =========================================================
+    // Aqui mudamos o nome para 'sb' para não dar conflito
+    let sb = null;
+
+    try {
+        if (typeof supabase === 'undefined') {
+            throw new Error("A biblioteca do Supabase não foi carregada. Verifique sua internet.");
         }
-        return false;
+        // Cria a conexão usando a variável global 'supabase' e salvando na nossa 'sb'
+        sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        console.log("Supabase conectado com sucesso!");
+    } catch (e) {
+        alert("Erro de Sistema: " + e.message);
     }
 
     // =========================================================
-    // 2. LÓGICA DE DADOS (CLOUD)
+    // 3. LÓGICA DE DADOS (CLOUD)
     // =========================================================
-    let localData = []; // Cache local para gráficos e KPIs
-
-    // Carregar dados ao abrir
+    
+    // Carregar dados ao abrir a página
     window.onload = async function() {
+        if(SUPABASE_URL.includes('SUA_URL')) {
+            alert("⚠️ ATENÇÃO: Você esqueceu de colocar as chaves do Supabase no código HTML!");
+            return;
+        }
         await carregarDados();
     };
 
     async function carregarDados() {
-        // SELECT * FROM licitacoes ORDER BY data_certame DESC
-        const { data, error } = await supabase
-            .from('licitacoes')
-            .select('*')
-            .order('data_certame', { ascending: false });
+        try {
+            // Usa 'sb' em vez de 'supabase'
+            const { data, error } = await sb
+                .from('licitacoes')
+                .select('*')
+                .order('id', { ascending: false }); // Mostra os últimos primeiro
 
-        if (error) {
-            console.error('Erro ao carregar:', error);
-            alert('Erro ao conectar com o banco de dados.');
-        } else {
-            localData = data;
-            renderizarTabela(data);
-            atualizarDashboard(data);
+            if (error) {
+                console.error('Erro Supabase:', error);
+                document.querySelector('#tabela tbody').innerHTML = `<tr><td colspan="7" style="text-align:center; color:red">Erro: ${error.message}</td></tr>`;
+            } else {
+                renderizarTabela(data);
+                atualizarDashboard(data);
+            }
+        } catch (err) {
+            console.error(err);
         }
     }
 
-    async function salvarNoBanco() {
+    async function salvarRegistro() {
         const btn = document.getElementById('btnSalvar');
+        const textoOriginal = btn.innerText;
         btn.innerText = "Salvando...";
         btn.disabled = true;
 
-        const obj = {
-            orgao: document.getElementById('orgao').value,
-            numero_licitacao: document.getElementById('numero').value,
-            data_certame: document.getElementById('data').value,
-            objeto: document.getElementById('objeto').value,
-            valor_estimado: toFloat(document.getElementById('valorEstimado').value),
-            valor_evehx: toFloat(document.getElementById('valE').value),
-            desc_evehx: toFloat(document.getElementById('descE').value),
-            valor_conc: toFloat(document.getElementById('valC').value),
-            desc_conc: toFloat(document.getElementById('descC').value),
-            status: document.getElementById('lblSit').innerText
-        };
+        try {
+            const obj = {
+                orgao: document.getElementById('orgao').value,
+                numero_licitacao: document.getElementById('numero').value,
+                data_certame: document.getElementById('data').value,
+                objeto: document.getElementById('objeto').value,
+                valor_estimado: toFloat(document.getElementById('valorEstimado').value),
+                valor_evehx: toFloat(document.getElementById('evehxValor').value),
+                desc_evehx: toFloat(document.getElementById('evehxDesconto').value),
+                valor_conc: toFloat(document.getElementById('concValor').value),
+                desc_conc: toFloat(document.getElementById('concDesconto').value),
+                status: document.getElementById('situacao').value
+            };
 
-        if(obj.valor_estimado === 0) {
-            alert("Preencha o Valor Estimado.");
-            btn.innerText = "SALVAR NA NUVEM";
+            if(obj.valor_estimado === 0) {
+                alert("Preencha o Valor Estimado.");
+                throw new Error("Valor zerado");
+            }
+
+            // Usa 'sb' aqui também
+            const { error } = await sb.from('licitacoes').insert([obj]);
+
+            if (error) {
+                alert("Erro ao salvar: " + error.message);
+            } else {
+                alert("✅ Registro salvo na nuvem com sucesso!");
+                limparFormulario();
+                carregarDados();
+            }
+        } catch (e) {
+            console.error(e);
+        } finally {
+            btn.innerText = textoOriginal;
             btn.disabled = false;
-            return;
         }
-
-        // INSERT INTO licitacoes ...
-        const { error } = await supabase.from('licitacoes').insert([obj]);
-
-        if (error) {
-            alert("Erro ao salvar: " + error.message);
-        } else {
-            alert("Registro salvo na nuvem com sucesso!");
-            limpar();
-            carregarDados(); // Recarrega para mostrar na tabela
-        }
-        
-        btn.innerText = "SALVAR NA NUVEM";
-        btn.disabled = false;
     }
 
-    async function deletar(id) {
+    async function deletarRegistro(id) {
         if(confirm("Tem certeza que deseja apagar este registro do banco de dados?")) {
-            const { error } = await supabase.from('licitacoes').delete().eq('id', id);
-            if(error) alert("Erro ao deletar");
+            const { error } = await sb.from('licitacoes').delete().eq('id', id);
+            if(error) alert("Erro ao deletar: " + error.message);
             else carregarDados();
         }
     }
 
     // =========================================================
-    // 3. RENDERIZAÇÃO
+    // 4. RENDERIZAÇÃO E GRÁFICOS
     // =========================================================
     function renderizarTabela(dados) {
-        const tbody = document.querySelector('#tabela tbody');
+        const tbody = document.querySelector('#tabelaDB tbody');
         tbody.innerHTML = '';
 
-        if(dados.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center">Nenhum registro encontrado.</td></tr>';
+        if(!dados || dados.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center">Nenhum registro encontrado no banco de dados.</td></tr>';
             return;
         }
 
         dados.forEach(item => {
-            let badge = item.status === 'GANHAMOS' ? 'badge-win' : 'badge-loss';
+            let badge = item.status === 'EVEHX VENCEU!' ? 'badge-won' : 'badge-lost';
+            // Tratamento de data para evitar erro se estiver vazio
+            let dataFormatada = item.data_certame ? item.data_certame.split('-').reverse().join('/') : '-';
+            
             let row = `<tr>
-                <td>${item.data_certame ? item.data_certame.split('-').reverse().join('/') : '-'}</td>
-                <td><b>${item.orgao}</b><br><small>${item.numero_licitacao}</small></td>
+                <td>${dataFormatada}</td>
+                <td><b>${item.orgao || ''}</b><br><small>${item.numero_licitacao || ''}</small></td>
                 <td>R$ ${toMoney(item.valor_estimado)}</td>
                 <td>R$ ${toMoney(item.valor_evehx)}<br><small>${toMoney(item.desc_evehx)}%</small></td>
                 <td>R$ ${toMoney(item.valor_conc)}<br><small>${toMoney(item.desc_conc)}%</small></td>
-                <td><span class="badge ${badge}">${item.status}</span></td>
-                <td><button onclick="deletar(${item.id})" style="background:transparent; border:1px solid #dc3545; color:#dc3545; padding:5px 10px;">Excluir</button></td>
+                <td><span class="status-badge ${badge}">${item.status || ''}</span></td>
+                <td><button onclick="deletarRegistro(${item.id})" class="action-btn btn-delete">X</button></td>
             </tr>`;
             tbody.innerHTML += row;
         });
     }
 
-    // =========================================================
-    // 4. KPIS E GRÁFICOS
-    // =========================================================
-    let cLine = null, cPie = null;
+    let chartPlacar = null;
+    let chartTendencia = null;
 
     function atualizarDashboard(dados) {
         if(!dados || dados.length === 0) return;
 
-        // KPIs
+        // --- KPIs ---
         let sumDE = 0, sumDV = 0;
         dados.forEach(i => {
-            sumDE += i.desc_evehx;
-            sumDV += (i.status === 'GANHAMOS') ? i.desc_evehx : i.desc_conc;
+            sumDE += i.desc_evehx || 0;
+            // Se ganhamos, o vencedor somos nós. Se perdemos, é o concorrente.
+            sumDV += (i.status === 'EVEHX VENCEU!') ? (i.desc_evehx || 0) : (i.desc_conc || 0);
         });
         
         let avgE = sumDE / dados.length;
@@ -306,114 +323,159 @@
 
         document.getElementById('kpiEvehx').innerText = toMoney(avgE) + "%";
         document.getElementById('kpiVencedor').innerText = toMoney(avgV) + "%";
+        
         let elGap = document.getElementById('kpiGap');
         elGap.innerText = (gap > 0 ? "+" : "") + toMoney(gap) + "%";
         elGap.style.color = gap > 0 ? "#dc3545" : "#28a745";
 
-        // Gráficos
-        const ultimos = dados.slice(0, 10).reverse(); // Supabase traz desc, invertemos p/ grafico
+
+        // --- GRÁFICOS ---
+        // Pegar os 10 últimos cronologicamente para o gráfico de linha
+        // O Supabase devolveu ordenado por ID desc (mais novo primeiro), então invertemos
+        const cronologico = [...dados].reverse().slice(-10);
+
+        // 1. Gráfico Linha
+        const ctxL = document.getElementById('graficoTendencia').getContext('2d');
+        if(chartTendencia) chartTendencia.destroy();
         
-        // Linha
-        const ctxL = document.getElementById('chartLine').getContext('2d');
-        if(cLine) cLine.destroy();
-        cLine = new Chart(ctxL, {
+        chartTendencia = new Chart(ctxL, {
             type: 'line',
             data: {
-                labels: ultimos.map(d => d.data_certame ? d.data_certame.substring(5) : 'ND'),
+                labels: cronologico.map(d => d.data_certame ? d.data_certame.substring(5) : 'ND'),
                 datasets: [
-                    { label: 'Evehx %', data: ultimos.map(d => d.desc_evehx), borderColor: '#C5A470', tension: 0.2 },
-                    { label: 'Concorrente %', data: ultimos.map(d => d.desc_conc), borderColor: '#0A2342', borderDash:[5,5], tension: 0.2 }
+                    { 
+                        label: 'Evehx (%)', 
+                        data: cronologico.map(d => d.desc_evehx), 
+                        borderColor: '#C5A470', 
+                        tension: 0.2,
+                        borderWidth: 3
+                    },
+                    { 
+                        label: 'Concorrente (%)', 
+                        data: cronologico.map(d => d.desc_conc), 
+                        borderColor: '#0A2342', 
+                        borderDash: [5,5], 
+                        tension: 0.2 
+                    }
                 ]
-            }
+            },
+            options: { responsive: true }
         });
 
-        // Pizza
-        let wins = dados.filter(d => d.status === 'GANHAMOS').length;
-        let loss = dados.filter(d => d.status !== 'GANHAMOS').length;
+        // 2. Gráfico Rosca
+        let wins = dados.filter(d => d.status === 'EVEHX VENCEU!').length;
+        let loss = dados.filter(d => d.status !== 'EVEHX VENCEU!').length;
         
-        const ctxP = document.getElementById('chartPie').getContext('2d');
-        if(cPie) cPie.destroy();
-        cPie = new Chart(ctxP, {
+        const ctxP = document.getElementById('graficoPlacar').getContext('2d');
+        if(chartPlacar) chartPlacar.destroy();
+        
+        chartPlacar = new Chart(ctxP, {
             type: 'doughnut',
             data: {
                 labels: ['Vitórias', 'Derrotas'],
-                datasets: [{ data: [wins, loss], backgroundColor: ['#28a745', '#dc3545'] }]
-            }
+                datasets: [{ 
+                    data: [wins, loss], 
+                    backgroundColor: ['#28a745', '#dc3545'] 
+                }]
+            },
+            options: { responsive: true }
         });
     }
 
     // =========================================================
-    // 5. CÁLCULOS E HELPERS
+    // 5. HELPERS (MÁSCARAS E CÁLCULOS)
     // =========================================================
-    function toFloat(v) { 
-        if(!v) return 0;
-        return parseFloat(v.toString().replace("R$", "").replace("%","").replace(/\./g,"").replace(",",".")); 
+    function toFloat(valorString) {
+        if (!valorString) return 0;
+        let limpo = valorString.toString().replace("R$", "").replace("%", "").replace(/\./g, "").replace(",", ".");
+        return parseFloat(limpo) || 0;
     }
-    function toMoney(v) { return v.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
-
-    function maskMoney(el) {
-        let v = el.value.replace(/\D/g, "");
-        v = (v/100).toFixed(2) + "";
-        v = v.replace(".", ",");
-        v = v.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-        el.value = "R$ " + v;
-    }
-    function maskPercent(el) {
-        let v = el.value.replace(/\D/g, "");
-        v = (v/100).toFixed(2) + "";
-        v = v.replace(".", ",");
-        el.value = v + "%";
+    
+    function toMoney(valor) {
+        return (valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    function calcByDesc(who) {
-        let est = toFloat(document.getElementById('valorEstimado').value);
-        if(!est) return;
-        let idD = who==='E'?'descE':'descC';
-        let idV = who==='E'?'valE':'valC';
+    // --- Máscaras Visuais ---
+    function mascaraMoeda(input) {
+        let value = input.value.replace(/\D/g, "");
+        if (value === "") return;
+        value = (parseInt(value) / 100).toFixed(2) + "";
+        value = value.replace(".", ",");
+        value = value.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        input.value = "R$ " + value;
+    }
+
+    function mascaraPorcentagem(input) {
+        let value = input.value.replace(/\D/g, "");
+        if (value === "") return;
+        value = (parseInt(value) / 100).toFixed(2) + "";
+        value = value.replace(".", ",");
+        input.value = value + "%";
+    }
+
+    // --- Cálculos Matemáticos ---
+    function atualizarCalculosGerais() {
+        if(document.getElementById('evehxDesconto').value) calcularPorDesconto('evehx');
+        if(document.getElementById('concDesconto').value) calcularPorDesconto('conc');
+    }
+
+    function calcularPorDesconto(tipo) {
+        let estimado = toFloat(document.getElementById('valorEstimado').value);
+        if (estimado === 0) return;
+        let prefixo = tipo === 'evehx' ? 'evehx' : 'conc';
+        let campoDesc = document.getElementById(prefixo + 'Desconto');
+        let campoValor = document.getElementById(prefixo + 'Valor');
         
-        let d = toFloat(document.getElementById(idD).value);
-        let val = est * (1 - (d/100));
-        document.getElementById(idV).value = "R$ " + toMoney(val);
-        checkSit();
-    }
-
-    function calcByVal(who) {
-        let est = toFloat(document.getElementById('valorEstimado').value);
-        if(!est) return;
-        let idD = who==='E'?'descE':'descC';
-        let idV = who==='E'?'valE':'valC';
+        let d = toFloat(campoDesc.value);
+        let val = estimado * (1 - (d / 100));
         
-        let val = toFloat(document.getElementById(idV).value);
-        let d = ((est - val)/est)*100;
-        document.getElementById(idD).value = toMoney(d) + "%";
-        checkSit();
+        // Atualiza visualmente formatado
+        campoValor.value = "R$ " + toMoney(val);
+        atualizarStatusFinal();
     }
 
-    function calcTrigger() {
-        if(document.getElementById('valE').value) calcByVal('E');
+    function calcularPorValor(tipo) {
+        let estimado = toFloat(document.getElementById('valorEstimado').value);
+        if (estimado === 0) return;
+        let prefixo = tipo === 'evehx' ? 'evehx' : 'conc';
+        let campoDesc = document.getElementById(prefixo + 'Desconto');
+        let campoValor = document.getElementById(prefixo + 'Valor');
+        
+        let val = toFloat(campoValor.value);
+        let d = ((estimado - val) / estimado) * 100;
+        
+        campoDesc.value = toMoney(d) + "%";
+        atualizarStatusFinal();
     }
 
-    function checkSit() {
-        let vE = toFloat(document.getElementById('valE').value);
-        let vC = toFloat(document.getElementById('valC').value);
-        let lbS = document.getElementById('lblSit');
-        let lbD = document.getElementById('lblDif');
+    function atualizarStatusFinal() {
+        let vE = toFloat(document.getElementById('evehxValor').value);
+        let vC = toFloat(document.getElementById('concValor').value);
+        let elSit = document.getElementById('situacao');
+        let elDif = document.getElementById('diferencaValor');
 
-        if(vE > 0 && vC > 0) {
-            lbD.innerText = "R$ " + toMoney(Math.abs(vE - vC));
-            if(vE < vC) { lbS.innerText="GANHAMOS"; lbS.style.color="green"; lbS.style.borderColor="green"; }
-            else if (vE > vC) { lbS.innerText="PERDEMOS"; lbS.style.color="red"; lbS.style.borderColor="red"; }
-            else { lbS.innerText="EMPATE"; lbS.style.color="orange"; }
+        if (vE > 0 && vC > 0) {
+            elDif.value = "R$ " + toMoney(Math.abs(vE - vC));
+            if (vE < vC) {
+                elSit.value = "EVEHX VENCEU!";
+                elSit.style.backgroundColor = "#d4edda"; elSit.style.color = "green";
+            } else if (vE > vC) {
+                elSit.value = "PERDEMOS";
+                elSit.style.backgroundColor = "#f8d7da"; elSit.style.color = "red";
+            } else {
+                elSit.value = "EMPATE";
+                elSit.style.backgroundColor = "#fff3cd"; elSit.style.color = "orange";
+            }
         }
     }
 
-    function limpar() {
-        document.getElementById('formLic').reset();
-        document.getElementById('lblSit').innerText = "...";
-        document.getElementById('lblSit').style.color = "black";
-        document.getElementById('lblSit').style.borderColor = "#ccc";
-        document.getElementById('lblDif').innerText = "R$ 0,00";
+    function limparFormulario() {
+        document.getElementById('licitacaoForm').reset();
+        document.getElementById('situacao').value = "";
+        document.getElementById('situacao').style.backgroundColor = "#eee";
+        document.getElementById('diferencaValor').value = "";
     }
+</script>
 </script>
 
 </body>
